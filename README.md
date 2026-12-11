@@ -152,7 +152,7 @@ Or:
 #### restore command flags
 
 - `-i, --input` - Path to the backup archive (required unless --download-s3 is used)
-- `--kubeconfig` - Path to the kubeconfig file (defaults to the in-cluster ServiceAccount, otherwise `~/.kube/config`)
+- `--kubeconfig` - Path to the kubeconfig file (defaults to the $KUBECONFIG environment if set, then in-cluster ServiceAccount, otherwise `~/.kube/config`)
 - `--download-s3` - Download the backup from S3 (requires S3 configuration)
 - `--s3-object` - Name of the S3 object (the latest object is used if not specified)
 
