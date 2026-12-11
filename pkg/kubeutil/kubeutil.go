@@ -3,6 +3,7 @@ package kubeutil
 import (
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -18,8 +19,9 @@ const BackupGVRAnnotation = "kube-dnr.io/backup-gvr"
 // GetRESTConfig возвращает конфигурацию для подключения к Kubernetes.
 // Приоритет источников:
 //  1. явно указанный kubeconfig (флаг --kubeconfig);
-//  2. ServiceAccount, если программа запущена внутри пода Kubernetes;
-//  3. kubeconfig из $KUBECONFIG или ~/.kube/config.
+//  2. путь из переменной окружения $KUBECONFIG;
+//  3. ServiceAccount, если программа запущена внутри пода Kubernetes;
+//  4. ~/.kube/config.
 func GetRESTConfig(kubeconfigPath string) (*rest.Config, error) {
 	restConfig, err := resolveRESTConfig(kubeconfigPath)
 	if err != nil {
@@ -38,17 +40,21 @@ func resolveRESTConfig(kubeconfigPath string) (*rest.Config, error) {
 		return clientcmd.BuildConfigFromFlags("", kubeconfigPath)
 	}
 
-	// Внутри пода используем ServiceAccount (KUBERNETES_SERVICE_HOST/PORT
-	// выставлены, токен смонтирован в /var/run/secrets/...).
-	restConfig, err := rest.InClusterConfig()
-	if err == nil {
-		return restConfig, nil
-	}
-	if !errors.Is(err, rest.ErrNotInCluster) {
-		return nil, fmt.Errorf("ошибка in-cluster конфигурации: %w", err)
+	// KUBECONFIG из окружения имеет приоритет над ServiceAccount.
+	// Loading rules корректно обрабатывают несколько путей через разделитель ОС.
+	if os.Getenv("KUBECONFIG") == "" {
+		// Внутри пода используем ServiceAccount (KUBERNETES_SERVICE_HOST/PORT
+		// выставлены, токен смонтирован в /var/run/secrets/...).
+		restConfig, err := rest.InClusterConfig()
+		if err == nil {
+			return restConfig, nil
+		}
+		if !errors.Is(err, rest.ErrNotInCluster) {
+			return nil, fmt.Errorf("ошибка in-cluster конфигурации: %w", err)
+		}
 	}
 
-	// Вне кластера — обычный kubeconfig.
+	// KUBECONFIG из окружения или ~/.kube/config.
 	return clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
 		clientcmd.NewDefaultClientConfigLoadingRules(),
 		&clientcmd.ConfigOverrides{},
